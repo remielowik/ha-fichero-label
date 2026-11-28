@@ -1,0 +1,32 @@
+name: Fichero Label Printer
+version: "1.0.0"
+slug: fichero_label
+description: Type text, print it auto-fitted and centred on a Fichero (AiYin D11s) Bluetooth label printer
+url: https://github.com/0xMH/fichero-printer
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:label-outline
+panel_title: Labels
+host_dbus: true
+ports:
+  8099/tcp: null
+ports_description:
+  8099/tcp: Print API (optional, only needed outside Home Assistant)
+options:
+  address: ""
+  label_length_mm: 30
+  density: 2
+  margin_mm: 1
+  flip: false
+schema:
+  address: str?
+  label_length_mm: int(10,100)
+  density: int(0,2)
+  margin_mm: float(0,5)
+  flip: bool

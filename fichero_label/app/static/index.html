@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Labels</title>
+<style>
+  :root { --bg:#fafafa; --fg:#1c1c1c; --muted:#6b6b6b; --card:#fff; --line:#d6d6d6; --accent:#03a9f4; --err:#c62828; --ok:#2e7d32; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111; --fg:#e6e6e6; --muted:#9a9a9a; --card:#1c1c1c; --line:#333; --err:#ef5350; --ok:#66bb6a; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 system-ui, sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:24px 16px; display:grid; gap:16px; }
+  textarea { width:100%; font:inherit; font-size:20px; padding:12px; border:1px solid var(--line);
+             border-radius:8px; background:var(--card); color:var(--fg); resize:vertical; }
+  textarea:focus { outline:2px solid var(--accent); border-color:transparent; }
+  .label { background:#fff; border-radius:6px; box-shadow:0 1px 4px rgba(0,0,0,.25); padding:6px; }
+  .label img { display:block; width:100%; image-rendering:pixelated; }
+  button { font:inherit; font-weight:600; padding:12px; border:0; border-radius:8px;
+           background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  #msg { min-height:1.4em; color:var(--muted); text-align:center; }
+  #msg.err { color:var(--err); } #msg.ok { color:var(--ok); }
+  .hint { color:var(--muted); font-size:13px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <textarea id="text" rows="2" placeholder="Label text" autofocus></textarea>
+  <div class="label"><img id="preview" alt="Label preview" src="api/preview?text="></div>
+  <button id="print">Print</button>
+  <div id="msg"></div>
+  <div class="hint">Enter prints &middot; Shift+Enter starts a new line</div>
+</main>
+<script>
+  const text = document.getElementById('text');
+  const img = document.getElementById('preview');
+  const btn = document.getElementById('print');
+  const msg = document.getElementById('msg');
+  let timer;
+
+  function say(t, cls = '') { msg.textContent = t; msg.className = cls; }
+
+  text.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { img.src = 'api/preview?text=' + encodeURIComponent(text.value); }, 200);
+  });
+  text.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doPrint(); }
+  });
+  btn.addEventListener('click', doPrint);
+
+  async function doPrint() {
+    if (btn.disabled) return;
+    if (!text.value.trim()) { say('Type some text first', 'err'); return; }
+    btn.disabled = true; say('Printing…');
+    try {
+      const r = await fetch('api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                           body: JSON.stringify({ text: text.value }) });
+      const j = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
+      j.ok ? say('Printed', 'ok') : say(j.error || 'Print failed', 'err');
+    } catch (e) {
+      say('Could not reach the printer service', 'err');
+    } finally {
+      btn.disabled = false; text.focus();
+    }
+  }
+</script>
+</body>
+</html>
