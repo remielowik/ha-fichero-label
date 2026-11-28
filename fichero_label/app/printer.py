@@ -47,6 +47,38 @@ async def find_device(address: str, timeout: float = 15.0):
     return dev
 
 
+async def _prefer_le(dev) -> None:
+    """Make BlueZ connect over LE.
+
+    The printer advertises without the "BR/EDR not supported" flag, so BlueZ
+    treats it as dual-mode and Device1.Connect() picks the classic bearer,
+    failing with br-connection-not-supported. Best effort: never fails a print.
+    """
+    details = dev.details if isinstance(dev.details, dict) else {}
+    path = details.get("path")
+    if not path:
+        return  # not the BlueZ backend
+    try:
+        from dbus_fast import BusType, Message, MessageType, Variant
+        from dbus_fast.aio import MessageBus
+
+        bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+        try:
+            reply = await bus.call(Message(
+                destination="org.bluez", path=path,
+                interface="org.freedesktop.DBus.Properties", member="Set",
+                signature="ssv", body=["org.bluez.Device1", "PreferredBearer", Variant("s", "le")],
+            ))
+            if reply.message_type == MessageType.ERROR:
+                log.warning("Could not set PreferredBearer=le (%s); connecting anyway", reply.error_name)
+            else:
+                log.info("PreferredBearer set to le")
+        finally:
+            bus.disconnect()
+    except Exception as e:
+        log.warning("Could not set PreferredBearer=le (%s); connecting anyway", e)
+
+
 class _Link:
     def __init__(self, client: BleakClient):
         self.client = client
@@ -104,6 +136,7 @@ class _Link:
 async def print_raster(address: str, raster: bytes, rows: int, density: int = 2) -> None:
     try:
         dev = await find_device(address)
+        await _prefer_le(dev)
         async with BleakClient(dev, timeout=20.0) as client:
             link = _Link(client)
             await link.open()
