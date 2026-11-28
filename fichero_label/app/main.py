@@ -38,7 +38,7 @@ PREVIEW_SCALE = 4
 
 
 def _label(src):
-    """Render from request parameters: text, corner (optional), corner_size, font."""
+    """Render from request parameters: text, corner, corner_right (both optional), corner_size, font."""
     o = options()
     try:
         corner_size = int(src.get("corner_size", 20))
@@ -51,6 +51,7 @@ def _label(src):
         corner=str(src.get("corner", "") or "")[:MAX_CORNER],
         corner_size=max(8, min(60, corner_size)),
         font=str(src.get("font", "") or render.DEFAULT_FONT),
+        corner_right=str(src.get("corner_right", "") or "")[:MAX_CORNER],
     )
     return img, o
 
@@ -86,7 +87,7 @@ async def do_print(request):
     if not isinstance(body, dict):
         body = {}
     text = str(body.get("text", "")).strip()
-    if not text and not str(body.get("corner", "") or "").strip():
+    if not text and not any(str(body.get(k, "") or "").strip() for k in ("corner", "corner_right")):
         return web.json_response({"ok": False, "error": "Type some text first"}, status=400)
 
     img, o = _label(body)

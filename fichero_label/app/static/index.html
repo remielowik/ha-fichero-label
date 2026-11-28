@@ -16,10 +16,12 @@
              border-radius:8px; background:var(--card); color:var(--fg); }
   textarea { font-size:20px; resize:vertical; }
   textarea:focus, input[type=text]:focus { outline:2px solid var(--accent); border-color:transparent; }
-  .seg { display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   .seg button { border-radius:0; background:var(--card); color:var(--fg); font-weight:500; padding:10px; }
   .seg button[aria-pressed=true] { background:var(--accent); color:#fff; }
   .corner { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; }
+  .corner.two { grid-template-columns:1fr 1fr auto; }
+  .corner input[hidden] { display:none; }
   .corner[hidden] { display:none; }
   .size { display:flex; align-items:center; gap:4px; }
   .size button { width:44px; padding:10px 0; font-size:20px; line-height:1; }
@@ -41,10 +43,12 @@
 <main>
   <div class="seg" role="group" aria-label="Layout">
     <button type="button" data-layout="simple" aria-pressed="true">Centered</button>
-    <button type="button" data-layout="corner" aria-pressed="false">Corner + centered</button>
+    <button type="button" data-layout="corner" aria-pressed="false">1 corner</button>
+    <button type="button" data-layout="corners" aria-pressed="false">2 corners</button>
   </div>
   <div class="corner" id="cornerRow" hidden>
-    <input type="text" id="corner" placeholder="Corner text" maxlength="40">
+    <input type="text" id="corner" placeholder="Top left" maxlength="40">
+    <input type="text" id="cornerRight" placeholder="Top right" maxlength="40" hidden>
     <div class="size" aria-label="Corner text size">
       <button type="button" id="smaller" aria-label="Smaller">&minus;</button>
       <output id="sizeOut">20</output>
@@ -60,7 +64,7 @@
 </main>
 <script>
   const $ = id => document.getElementById(id);
-  const text = $('text'), corner = $('corner'), img = $('preview'), btn = $('print'), msg = $('msg');
+  const text = $('text'), corner = $('corner'), cornerRight = $('cornerRight'), img = $('preview'), btn = $('print'), msg = $('msg');
   const MIN = 8, MAX = 60, STEP = 2;
   const store = {
     get(k, d) { try { const v = localStorage.getItem('fichero.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -68,12 +72,14 @@
   };
   const state = { layout: store.get('layout', 'simple'), size: store.get('cornerSize', 20), font: store.get('font', '') };
   corner.value = store.get('corner', '');
+  cornerRight.value = store.get('cornerRight', '');
   let timer;
 
   function params() {
     const p = { text: text.value };
     if (state.font) p.font = state.font;
-    if (state.layout === 'corner') { p.corner = corner.value; p.corner_size = state.size; }
+    if (state.layout !== 'simple') { p.corner = corner.value; p.corner_size = state.size; }
+    if (state.layout === 'corners') p.corner_right = cornerRight.value;
     return p;
   }
   function refresh(now) {
@@ -82,7 +88,9 @@
   }
   function applyState() {
     document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === state.layout));
-    $('cornerRow').hidden = state.layout !== 'corner';
+    $('cornerRow').hidden = state.layout === 'simple';
+    $('cornerRow').classList.toggle('two', state.layout === 'corners');
+    cornerRight.hidden = state.layout !== 'corners';
     $('sizeOut').textContent = state.size;
     $('smaller').disabled = state.size <= MIN;
     $('bigger').disabled = state.size >= MAX;
@@ -92,7 +100,7 @@
 
   document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
     state.layout = b.dataset.layout; applyState(); refresh(true);
-    (state.layout === 'corner' && !corner.value ? corner : text).focus();
+    (state.layout !== 'simple' && !corner.value ? corner : state.layout === 'corners' && !cornerRight.value ? cornerRight : text).focus();
   }));
   $('smaller').addEventListener('click', () => { state.size = Math.max(MIN, state.size - STEP); applyState(); refresh(true); });
   $('bigger').addEventListener('click', () => { state.size = Math.min(MAX, state.size + STEP); applyState(); refresh(true); });
@@ -104,8 +112,9 @@
     fontSel.value = state.font; applyState(); refresh(true);
   }).catch(() => {});
   corner.addEventListener('input', () => { store.set('corner', corner.value); refresh(); });
+  cornerRight.addEventListener('input', () => { store.set('cornerRight', cornerRight.value); refresh(); });
   text.addEventListener('input', () => refresh());
-  for (const el of [text, corner]) el.addEventListener('keydown', e => {
+  for (const el of [text, corner, cornerRight]) el.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doPrint(); }
   });
   btn.addEventListener('click', doPrint);
@@ -113,7 +122,7 @@
   async function doPrint() {
     if (btn.disabled) return;
     const p = params();
-    if (!p.text.trim() && !(p.corner || '').trim()) { say('Type some text first', 'err'); return; }
+    if (![p.text, p.corner, p.corner_right].some(v => (v || '').trim())) { say('Type some text first', 'err'); return; }
     btn.disabled = true; say('Printing…');
     try {
       const r = await fetch('api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },

@@ -8,9 +8,12 @@ Shift+Enter forces a line break.
 **Layouts**
 
 - *Centered*: one text, as large as fits.
-- *Corner + centered*: a small text in the top-left corner (e.g. a date or
-  "Freezer") plus the main text centred. Use − / + to change the corner text
-  size; the main text shrinks or moves down to stay clear of it.
+- *1 corner*: a small text in the top-left corner (e.g. "Freezer") plus the
+  main text centred. Use − / + to change the corner text size; the main text
+  shrinks or moves down to stay clear of it.
+- *2 corners*: the same, with a second small text in the top-right corner
+  (e.g. a date). Both corner texts share one size and shrink together if they
+  would not fit side by side.
 
 **Font**: pick one of the bundled heavy typefaces (DejaVu Sans Bold, DejaVu
 Sans Condensed Bold, Roboto Black, Lato Black, Open Sans ExtraBold, Montserrat
@@ -46,7 +49,8 @@ rest_command:
 
 Then call the `rest_command.print_label` action with `text: "Soup 2026-11-28"`.
 
-The JSON body may also contain `"corner": "Freezer"` (max 40 characters),
+The JSON body may also contain `"corner": "Freezer"` (top left) and
+`"corner_right": "2026-11-28"` (top right), max 40 characters each,
 `"corner_size": 20` (8–60 dots) and `"font"`: one of `dejavu`,
 `dejavu-condensed`, `roboto`, `lato`, `opensans`, `montserrat`, `liberation`.
 

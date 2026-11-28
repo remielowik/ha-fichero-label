@@ -1,5 +1,5 @@
 """Turn text into a label bitmap: main text as large as fits and centred,
-optionally with a small text in the top-left corner.
+optionally with small texts in the top-left and/or top-right corner.
 
 The printer is 1-bit (each dot black or white). Text is rendered at the
 printer's own resolution with the font's hinting (so stems snap to whole
@@ -27,6 +27,7 @@ DOTS_PER_MM = 8          # 203 dpi
 HEAD_PX = 96             # printhead width in dots (12 mm)
 MAX_LINES = 4
 CORNER_GAP_MM = 1        # free space between corner text and main text
+CORNER_PAIR_GAP_MM = 3   # min space between the left and right corner text
 MIN_SIZE = 6
 _MEASURE = ImageDraw.Draw(Image.new("L", (1, 1)))
 
@@ -108,6 +109,7 @@ def render_label(
     corner: str = "",
     corner_size: int = 20,
     font: str = DEFAULT_FONT,
+    corner_right: str = "",
 ) -> Image.Image:
     """Landscape label image (length x 96 dots), mode '1', black on white."""
     key = font if font in FONTS else DEFAULT_FONT
@@ -116,46 +118,60 @@ def render_label(
     left, top, right, bottom = m, m, W - m, H - m
     canvas = Image.new("L", (W, H), 255)
     draw = ImageDraw.Draw(canvas)
+    gap = CORNER_GAP_MM * DOTS_PER_MM
 
-    # Corner text: top-left. Shrunk if it would not fit; main text stays clear of it.
-    keep_out = None  # (right edge, bottom edge) of the corner area
-    corner = corner.strip()
-    if corner:
+    # Corner texts: top-left and/or top-right, one shared size, on one
+    # baseline. Shrunk until they fit side by side; main text stays clear.
+    keep_left = keep_right = None  # (inner x edge, bottom edge) of each corner area
+    corners = [(t.strip(), side) for t, side in ((corner, "left"), (corner_right, "right")) if t.strip()]
+    if corners:
+        def corner_boxes(size):
+            return [_bbox(key, t, size) for t, _ in corners]
+
+        def corners_fit(size):
+            boxes = corner_boxes(size)
+            width = sum(b[2] - b[0] for b in boxes) + CORNER_PAIR_GAP_MM * DOTS_PER_MM * (len(boxes) - 1)
+            height = max(b[3] for b in boxes) - min(b[1] for b in boxes)
+            return width <= right - left and height <= bottom - top
+
         size = corner_size
-        while size > MIN_SIZE:
-            x0, y0, x1, y1 = _bbox(key, corner, size)
-            if x1 - x0 <= right - left and y1 - y0 <= bottom - top:
-                break
+        while size > MIN_SIZE and not corners_fit(size):
             size -= 1
-        x0, y0, x1, y1 = _bbox(key, corner, size)
-        _draw(draw, (left - x0, top - y0), key, corner, size, align="left")
-        gap = CORNER_GAP_MM * DOTS_PER_MM
-        keep_out = (left + (x1 - x0) + gap, top + (y1 - y0) + gap)
+        boxes = corner_boxes(size)
+        y = top - min(b[1] for b in boxes)
+        for (t, side), (x0, y0, x1, y1) in zip(corners, boxes):
+            if side == "left":
+                _draw(draw, (left - x0, y), key, t, size, align="left")
+                keep_left = (left + (x1 - x0) + gap, y + y1 + gap)
+            else:
+                _draw(draw, (right - x1, y), key, t, size, align="right")
+                keep_right = (right - (x1 - x0) - gap, y + y1 + gap)
 
     text = text.strip()
     if text:
-        def overlaps_corner(bw):
-            return keep_out is not None and (W - bw) / 2 < keep_out[0]
+        def clear_top(bw):
+            """Highest y the horizontally centred block may start at: below
+            every corner text it would reach under."""
+            t = top
+            if keep_left and (W - bw) / 2 < keep_left[0]:
+                t = max(t, keep_left[1])
+            if keep_right and (W + bw) / 2 > keep_right[0]:
+                t = max(t, keep_right[1])
+            return t
 
         def fits(block, size):
             x0, y0, x1, y1 = _bbox(key, block, size)
             bw, bh = x1 - x0, y1 - y0
-            if bw > right - left or bh > bottom - top:
-                return False
-            # Horizontally centred; if it reaches under the corner text it
-            # has to fit in the space below it.
-            return not (overlaps_corner(bw) and bh > bottom - keep_out[1])
+            return bw <= right - left and bh <= bottom - clear_top(bw)
 
         # Biggest font wins; on a tie prefer fewer lines.
         block, size = max(
             ((b, _largest_size(fits, b)) for b in _candidates(key, text)), key=lambda bs: bs[1]
         )
-        if size:  # 0: no room left next to/below the corner text
+        if size:  # 0: no room left next to/below the corner texts
             x0, y0, x1, y1 = _bbox(key, block, size)
             bw, bh = x1 - x0, y1 - y0
-            y = (H - bh) / 2
-            if overlaps_corner(bw):
-                y = max(y, keep_out[1])  # as centred as possible, but below the corner
+            y = max((H - bh) / 2, clear_top(bw))  # as centred as possible, below the corners
             _draw(draw, ((W - bw) / 2 - x0, y - y0), key, block, size)
 
     return canvas.point(lambda v: 0 if v < 128 else 255).convert("1", dither=Image.Dither.NONE)
