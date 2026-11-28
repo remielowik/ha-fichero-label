@@ -1,5 +1,5 @@
 name: Fichero Label Printer
-version: "1.2.0"
+version: "1.2.1"
 slug: fichero_label
 description: Type text, print it auto-fitted and centred on a Fichero (AiYin D11s) Bluetooth label printer
 url: https://github.com/0xMH/fichero-printer

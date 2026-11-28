@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 
 from aiohttp import web
+from PIL import Image
 
 import printer
 import render
@@ -33,6 +34,7 @@ def options() -> dict:
 
 
 MAX_CORNER = 40
+PREVIEW_SCALE = 4
 
 
 def _label(src):
@@ -66,8 +68,12 @@ async def fonts(_request):
 
 async def preview(request):
     img, _ = _label(request.query)
+    # Every dot becomes a crisp 4x4 block; the browser then scales it down
+    # smoothly. Scaling the raw 1:1 image by an odd factor made dots uneven
+    # and the text look dithered.
+    img = img.resize((img.width * PREVIEW_SCALE, img.height * PREVIEW_SCALE), Image.NEAREST)
     buf = io.BytesIO()
-    img.convert("L").save(buf, "PNG")
+    img.save(buf, "PNG", optimize=True)
     return web.Response(body=buf.getvalue(), content_type="image/png",
                         headers={"Cache-Control": "no-store"})
 
