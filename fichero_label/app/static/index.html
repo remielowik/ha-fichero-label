@@ -11,15 +11,25 @@
   }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 system-ui, sans-serif; }
-  main { max-width:560px; margin:0 auto; padding:24px 16px; display:grid; gap:16px; }
-  textarea { width:100%; font:inherit; font-size:20px; padding:12px; border:1px solid var(--line);
-             border-radius:8px; background:var(--card); color:var(--fg); resize:vertical; }
-  textarea:focus { outline:2px solid var(--accent); border-color:transparent; }
+  main { max-width:560px; margin:0 auto; padding:24px 16px; display:grid; gap:14px; }
+  textarea, input[type=text] { width:100%; font:inherit; padding:12px; border:1px solid var(--line);
+             border-radius:8px; background:var(--card); color:var(--fg); }
+  textarea { font-size:20px; resize:vertical; }
+  textarea:focus, input[type=text]:focus { outline:2px solid var(--accent); border-color:transparent; }
+  .seg { display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { border-radius:0; background:var(--card); color:var(--fg); font-weight:500; padding:10px; }
+  .seg button[aria-pressed=true] { background:var(--accent); color:#fff; }
+  .corner { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; }
+  .corner[hidden] { display:none; }
+  .size { display:flex; align-items:center; gap:4px; }
+  .size button { width:44px; padding:10px 0; font-size:20px; line-height:1; }
+  .size output { min-width:2.5em; text-align:center; font-variant-numeric:tabular-nums; }
   .label { background:#fff; border-radius:6px; box-shadow:0 1px 4px rgba(0,0,0,.25); padding:6px; }
   .label img { display:block; width:100%; image-rendering:pixelated; }
   button { font:inherit; font-weight:600; padding:12px; border:0; border-radius:8px;
            background:var(--accent); color:#fff; cursor:pointer; }
   button:disabled { opacity:.6; cursor:wait; }
+  label.check { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:14px; }
   #msg { min-height:1.4em; color:var(--muted); text-align:center; }
   #msg.err { color:var(--err); } #msg.ok { color:var(--ok); }
   .hint { color:var(--muted); font-size:13px; text-align:center; }
@@ -27,37 +37,79 @@
 </head>
 <body>
 <main>
+  <div class="seg" role="group" aria-label="Layout">
+    <button type="button" data-layout="simple" aria-pressed="true">Centered</button>
+    <button type="button" data-layout="corner" aria-pressed="false">Corner + centered</button>
+  </div>
+  <div class="corner" id="cornerRow" hidden>
+    <input type="text" id="corner" placeholder="Corner text" maxlength="40">
+    <div class="size" aria-label="Corner text size">
+      <button type="button" id="smaller" aria-label="Smaller">&minus;</button>
+      <output id="sizeOut">20</output>
+      <button type="button" id="bigger" aria-label="Bigger">+</button>
+    </div>
+  </div>
   <textarea id="text" rows="2" placeholder="Label text" autofocus></textarea>
-  <div class="label"><img id="preview" alt="Label preview" src="api/preview?text="></div>
+  <div class="label"><img id="preview" alt="Label preview"></div>
+  <label class="check"><input type="checkbox" id="smooth" checked> Smooth edges (dithered)</label>
   <button id="print">Print</button>
   <div id="msg"></div>
   <div class="hint">Enter prints &middot; Shift+Enter starts a new line</div>
 </main>
 <script>
-  const text = document.getElementById('text');
-  const img = document.getElementById('preview');
-  const btn = document.getElementById('print');
-  const msg = document.getElementById('msg');
+  const $ = id => document.getElementById(id);
+  const text = $('text'), corner = $('corner'), img = $('preview'), btn = $('print'), msg = $('msg');
+  const MIN = 8, MAX = 60, STEP = 2;
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('fichero.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('fichero.' + k, JSON.stringify(v)); } catch {} },
+  };
+  const state = { layout: store.get('layout', 'simple'), size: store.get('cornerSize', 20), smooth: store.get('smooth', true) };
+  corner.value = store.get('corner', '');
   let timer;
 
+  function params() {
+    const p = { text: text.value, smooth: state.smooth ? 1 : 0 };
+    if (state.layout === 'corner') { p.corner = corner.value; p.corner_size = state.size; }
+    return p;
+  }
+  function refresh(now) {
+    clearTimeout(timer);
+    timer = setTimeout(() => { img.src = 'api/preview?' + new URLSearchParams(params()); }, now ? 0 : 200);
+  }
+  function applyState() {
+    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === state.layout));
+    $('cornerRow').hidden = state.layout !== 'corner';
+    $('sizeOut').textContent = state.size;
+    $('smaller').disabled = state.size <= MIN;
+    $('bigger').disabled = state.size >= MAX;
+    $('smooth').checked = state.smooth;
+    store.set('layout', state.layout); store.set('cornerSize', state.size); store.set('smooth', state.smooth);
+  }
   function say(t, cls = '') { msg.textContent = t; msg.className = cls; }
 
-  text.addEventListener('input', () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => { img.src = 'api/preview?text=' + encodeURIComponent(text.value); }, 200);
-  });
-  text.addEventListener('keydown', e => {
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+    state.layout = b.dataset.layout; applyState(); refresh(true);
+    (state.layout === 'corner' && !corner.value ? corner : text).focus();
+  }));
+  $('smaller').addEventListener('click', () => { state.size = Math.max(MIN, state.size - STEP); applyState(); refresh(true); });
+  $('bigger').addEventListener('click', () => { state.size = Math.min(MAX, state.size + STEP); applyState(); refresh(true); });
+  $('smooth').addEventListener('change', e => { state.smooth = e.target.checked; applyState(); refresh(true); });
+  corner.addEventListener('input', () => { store.set('corner', corner.value); refresh(); });
+  text.addEventListener('input', () => refresh());
+  for (const el of [text, corner]) el.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doPrint(); }
   });
   btn.addEventListener('click', doPrint);
 
   async function doPrint() {
     if (btn.disabled) return;
-    if (!text.value.trim()) { say('Type some text first', 'err'); return; }
+    const p = params();
+    if (!p.text.trim() && !(p.corner || '').trim()) { say('Type some text first', 'err'); return; }
     btn.disabled = true; say('Printing…');
     try {
       const r = await fetch('api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                           body: JSON.stringify({ text: text.value }) });
+                                           body: JSON.stringify(p) });
       const j = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
       j.ok ? say('Printed', 'ok') : say(j.error || 'Print failed', 'err');
     } catch (e) {
@@ -66,6 +118,8 @@
       btn.disabled = false; text.focus();
     }
   }
+
+  applyState(); refresh(true);
 </script>
 </body>
 </html>

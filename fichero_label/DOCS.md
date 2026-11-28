@@ -5,6 +5,17 @@ preview, press **Print** (or Enter). The text is made as large as the label
 allows, wrapped over up to 4 lines when that makes it bigger, and centred.
 Shift+Enter forces a line break.
 
+**Layouts**
+
+- *Centered*: one text, as large as fits.
+- *Corner + centered*: a small text in the top-left corner (e.g. a date or
+  "Freezer") plus the main text centred. Use − / + to change the corner text
+  size; the main text shrinks or moves down to stay clear of it.
+
+**Smooth edges**: the printer only prints black or white dots, no grey. With
+this on, letters are drawn antialiased and the soft edges are dithered, which
+looks smoother from a normal distance; off gives crisp solid edges.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -32,5 +43,8 @@ rest_command:
 ```
 
 Then call the `rest_command.print_label` action with `text: "Soup 2026-11-28"`.
+
+The JSON body may also contain `"corner": "Freezer"`, `"corner_size": 20`
+(8–60 dots) and `"smooth": false`.
 
 Protocol from [0xMH/fichero-printer](https://github.com/0xMH/fichero-printer) (MIT).

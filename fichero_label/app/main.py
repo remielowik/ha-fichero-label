@@ -32,9 +32,28 @@ def options() -> dict:
     return opts
 
 
-def _label(text: str):
+def _flag(value, default: bool) -> bool:
+    if value is None:
+        return default
+    return str(value).strip().lower() not in ("0", "false", "no", "off", "")
+
+
+def _label(src):
+    """Render from request parameters: text, corner (optional), corner_size, smooth."""
     o = options()
-    return render.render_label(text[:MAX_TEXT], o["label_length_mm"], o["margin_mm"]), o
+    try:
+        corner_size = int(src.get("corner_size", 20))
+    except (TypeError, ValueError):
+        corner_size = 20
+    img = render.render_label(
+        str(src.get("text", ""))[:MAX_TEXT],
+        o["label_length_mm"],
+        o["margin_mm"],
+        corner=str(src.get("corner", "") or "")[:MAX_TEXT],
+        corner_size=max(8, min(60, corner_size)),
+        smooth=_flag(src.get("smooth"), True),
+    )
+    return img, o
 
 
 async def index(_request):
@@ -42,7 +61,7 @@ async def index(_request):
 
 
 async def preview(request):
-    img, _ = _label(request.query.get("text", ""))
+    img, _ = _label(request.query)
     buf = io.BytesIO()
     img.convert("L").save(buf, "PNG")
     return web.Response(body=buf.getvalue(), content_type="image/png",
@@ -54,11 +73,13 @@ async def do_print(request):
         body = await request.json()
     except Exception:
         body = {}
+    if not isinstance(body, dict):
+        body = {}
     text = str(body.get("text", "")).strip()
-    if not text:
+    if not text and not str(body.get("corner", "") or "").strip():
         return web.json_response({"ok": False, "error": "Type some text first"}, status=400)
 
-    img, o = _label(text)
+    img, o = _label(body)
     raster, rows = render.to_raster(img, o["flip"])
     if print_lock.locked():
         return web.json_response({"ok": False, "error": "Already printing, try again in a moment"}, status=409)
