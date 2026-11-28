@@ -29,7 +29,9 @@
   button { font:inherit; font-weight:600; padding:12px; border:0; border-radius:8px;
            background:var(--accent); color:#fff; cursor:pointer; }
   button:disabled { opacity:.6; cursor:wait; }
-  label.check { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:14px; }
+  label.font { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:14px; }
+  label.font select { flex:1; font:inherit; font-size:16px; color:var(--fg); padding:8px;
+                      border:1px solid var(--line); border-radius:8px; background:var(--card); }
   #msg { min-height:1.4em; color:var(--muted); text-align:center; }
   #msg.err { color:var(--err); } #msg.ok { color:var(--ok); }
   .hint { color:var(--muted); font-size:13px; text-align:center; }
@@ -51,7 +53,7 @@
   </div>
   <textarea id="text" rows="2" placeholder="Label text" autofocus></textarea>
   <div class="label"><img id="preview" alt="Label preview"></div>
-  <label class="check"><input type="checkbox" id="smooth" checked> Smooth edges (dithered)</label>
+  <label class="font">Font <select id="font"></select></label>
   <button id="print">Print</button>
   <div id="msg"></div>
   <div class="hint">Enter prints &middot; Shift+Enter starts a new line</div>
@@ -64,12 +66,13 @@
     get(k, d) { try { const v = localStorage.getItem('fichero.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('fichero.' + k, JSON.stringify(v)); } catch {} },
   };
-  const state = { layout: store.get('layout', 'simple'), size: store.get('cornerSize', 20), smooth: store.get('smooth', true) };
+  const state = { layout: store.get('layout', 'simple'), size: store.get('cornerSize', 20), font: store.get('font', '') };
   corner.value = store.get('corner', '');
   let timer;
 
   function params() {
-    const p = { text: text.value, smooth: state.smooth ? 1 : 0 };
+    const p = { text: text.value };
+    if (state.font) p.font = state.font;
     if (state.layout === 'corner') { p.corner = corner.value; p.corner_size = state.size; }
     return p;
   }
@@ -83,8 +86,7 @@
     $('sizeOut').textContent = state.size;
     $('smaller').disabled = state.size <= MIN;
     $('bigger').disabled = state.size >= MAX;
-    $('smooth').checked = state.smooth;
-    store.set('layout', state.layout); store.set('cornerSize', state.size); store.set('smooth', state.smooth);
+    store.set('layout', state.layout); store.set('cornerSize', state.size); store.set('font', state.font);
   }
   function say(t, cls = '') { msg.textContent = t; msg.className = cls; }
 
@@ -94,7 +96,13 @@
   }));
   $('smaller').addEventListener('click', () => { state.size = Math.max(MIN, state.size - STEP); applyState(); refresh(true); });
   $('bigger').addEventListener('click', () => { state.size = Math.min(MAX, state.size + STEP); applyState(); refresh(true); });
-  $('smooth').addEventListener('change', e => { state.smooth = e.target.checked; applyState(); refresh(true); });
+  const fontSel = $('font');
+  fontSel.addEventListener('change', () => { state.font = fontSel.value; applyState(); refresh(true); });
+  fetch('api/fonts').then(r => r.json()).then(j => {
+    for (const f of j.fonts) fontSel.add(new Option(f.label, f.key));
+    if (!j.fonts.some(f => f.key === state.font)) state.font = j.default;
+    fontSel.value = state.font; applyState(); refresh(true);
+  }).catch(() => {});
   corner.addEventListener('input', () => { store.set('corner', corner.value); refresh(); });
   text.addEventListener('input', () => refresh());
   for (const el of [text, corner]) el.addEventListener('keydown', e => {

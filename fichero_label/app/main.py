@@ -32,14 +32,11 @@ def options() -> dict:
     return opts
 
 
-def _flag(value, default: bool) -> bool:
-    if value is None:
-        return default
-    return str(value).strip().lower() not in ("0", "false", "no", "off", "")
+MAX_CORNER = 40
 
 
 def _label(src):
-    """Render from request parameters: text, corner (optional), corner_size, smooth."""
+    """Render from request parameters: text, corner (optional), corner_size, font."""
     o = options()
     try:
         corner_size = int(src.get("corner_size", 20))
@@ -49,15 +46,22 @@ def _label(src):
         str(src.get("text", ""))[:MAX_TEXT],
         o["label_length_mm"],
         o["margin_mm"],
-        corner=str(src.get("corner", "") or "")[:MAX_TEXT],
+        corner=str(src.get("corner", "") or "")[:MAX_CORNER],
         corner_size=max(8, min(60, corner_size)),
-        smooth=_flag(src.get("smooth"), True),
+        font=str(src.get("font", "") or render.DEFAULT_FONT),
     )
     return img, o
 
 
 async def index(_request):
     return web.FileResponse(STATIC / "index.html")
+
+
+async def fonts(_request):
+    return web.json_response({
+        "default": render.DEFAULT_FONT,
+        "fonts": [{"key": k, "label": label} for k, (label, _file) in render.FONTS.items()],
+    })
 
 
 async def preview(request):
@@ -98,6 +102,7 @@ def make_app() -> web.Application:
     app.add_routes([
         web.get("/", index),
         web.get("/api/preview", preview),
+        web.get("/api/fonts", fonts),
         web.post("/api/print", do_print),
     ])
     return app

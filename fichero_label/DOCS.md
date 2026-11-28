@@ -12,9 +12,11 @@ Shift+Enter forces a line break.
   "Freezer") plus the main text centred. Use − / + to change the corner text
   size; the main text shrinks or moves down to stay clear of it.
 
-**Smooth edges**: the printer only prints black or white dots, no grey. With
-this on, letters are drawn antialiased and the soft edges are dithered, which
-looks smoother from a normal distance; off gives crisp solid edges.
+**Font**: pick one of the bundled heavy typefaces (DejaVu Sans Bold, DejaVu
+Sans Condensed Bold, Roboto Black, Lato Black, Open Sans ExtraBold, Montserrat
+ExtraBold, Liberation Sans Bold). The printer only prints black or white dots,
+so text is rendered at the printer's own resolution with the font's hinting
+and turned into solid black and white; heavy weights hold up best.
 
 ## Options
 
@@ -44,7 +46,8 @@ rest_command:
 
 Then call the `rest_command.print_label` action with `text: "Soup 2026-11-28"`.
 
-The JSON body may also contain `"corner": "Freezer"`, `"corner_size": 20`
-(8–60 dots) and `"smooth": false`.
+The JSON body may also contain `"corner": "Freezer"` (max 40 characters),
+`"corner_size": 20` (8–60 dots) and `"font"`: one of `dejavu`,
+`dejavu-condensed`, `roboto`, `lato`, `opensans`, `montserrat`, `liberation`.
 
 Protocol from [0xMH/fichero-printer](https://github.com/0xMH/fichero-printer) (MIT).
