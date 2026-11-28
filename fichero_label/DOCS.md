@@ -25,7 +25,7 @@ Add to `configuration.yaml`:
 ```yaml
 rest_command:
   print_label:
-    url: http://local-fichero-label:8099/api/print
+    url: http://001a1c9c-fichero-label:8099/api/print  # hostname from the add-on Info page
     method: POST
     content_type: application/json
     payload: '{"text": {{ text | tojson }}}'
