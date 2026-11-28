@@ -14,6 +14,14 @@ Shift+Enter forces a line break.
 - *2 corners*: the same, with a second small text in the top-right corner
   (e.g. a date). Both corner texts share one size and shrink together if they
   would not fit side by side.
+- *Bulk*: many labels at once. Type one label per line as
+  `main text | top left | top right`; the corner parts are optional
+  (`Soup`, `Soup|Freezer` and `Soup||28-11` all work). Use `\|` for a `|` inside
+  a text. Every line gets its own preview with a **Print** button, and
+  **Print all** prints them one after another (max 50 lines). If the printer
+  drops out halfway, the failed label is marked and the button turns into
+  **Print remaining**, which continues where it stopped. Font and corner text
+  size apply to all labels.
 
 **Font**: pick one of the bundled heavy typefaces (DejaVu Sans Bold, DejaVu
 Sans Condensed Bold, Roboto Black, Lato Black, Open Sans ExtraBold, Montserrat

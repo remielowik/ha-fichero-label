@@ -10,26 +10,35 @@
     :root { --bg:#111; --fg:#e6e6e6; --muted:#9a9a9a; --card:#1c1c1c; --line:#333; --err:#ef5350; --ok:#66bb6a; }
   }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 system-ui, sans-serif; }
   main { max-width:560px; margin:0 auto; padding:24px 16px; display:grid; gap:14px; }
+  .stack { display:grid; gap:14px; }
   textarea, input[type=text] { width:100%; font:inherit; padding:12px; border:1px solid var(--line);
              border-radius:8px; background:var(--card); color:var(--fg); }
   textarea { font-size:20px; resize:vertical; }
+  textarea#bulk { font:16px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
   textarea:focus, input[type=text]:focus { outline:2px solid var(--accent); border-color:transparent; }
-  .seg { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  .seg button { border-radius:0; background:var(--card); color:var(--fg); font-weight:500; padding:10px; }
+  .seg { display:grid; grid-template-columns:repeat(4,1fr); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { border-radius:0; background:var(--card); color:var(--fg); font-weight:500; padding:10px 4px; font-size:15px; }
   .seg button[aria-pressed=true] { background:var(--accent); color:#fff; }
   .corner { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; }
   .corner.two { grid-template-columns:1fr 1fr auto; }
-  .corner input[hidden] { display:none; }
-  .corner[hidden] { display:none; }
+  .muted { color:var(--muted); font-size:14px; }
   .size { display:flex; align-items:center; gap:4px; }
   .size button { width:44px; padding:10px 0; font-size:20px; line-height:1; }
   .size output { min-width:2.5em; text-align:center; font-variant-numeric:tabular-nums; }
   .label { background:#fff; border-radius:6px; box-shadow:0 1px 4px rgba(0,0,0,.25); padding:6px; }
-  .label img { display:block; width:100%; height:auto; }
+  .label img { display:block; width:100%; height:auto; aspect-ratio:5/2; }
+  #bulkList { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; }
+  .item { display:grid; gap:6px; }
+  .itemrow { display:flex; align-items:center; gap:8px; }
+  .itemrow .num { color:var(--muted); font-variant-numeric:tabular-nums; min-width:1.5em; }
+  .itemrow .st { flex:1; font-size:14px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .st.err { color:var(--err); } .st.ok { color:var(--ok); }
   button { font:inherit; font-weight:600; padding:12px; border:0; border-radius:8px;
            background:var(--accent); color:#fff; cursor:pointer; }
+  button.small { padding:6px 14px; font-size:14px; }
   button:disabled { opacity:.6; cursor:wait; }
   label.font { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:14px; }
   label.font select { flex:1; font:inherit; font-size:16px; color:var(--fg); padding:8px;
@@ -37,6 +46,7 @@
   #msg { min-height:1.4em; color:var(--muted); text-align:center; }
   #msg.err { color:var(--err); } #msg.ok { color:var(--ok); }
   .hint { color:var(--muted); font-size:13px; text-align:center; }
+  code { font-size:13px; }
 </style>
 </head>
 <body>
@@ -45,8 +55,10 @@
     <button type="button" data-layout="simple" aria-pressed="true">Centered</button>
     <button type="button" data-layout="corner" aria-pressed="false">1 corner</button>
     <button type="button" data-layout="corners" aria-pressed="false">2 corners</button>
+    <button type="button" data-layout="bulk" aria-pressed="false">Bulk</button>
   </div>
   <div class="corner" id="cornerRow" hidden>
+    <span class="muted" id="sizeLabel" hidden>Corner text size</span>
     <input type="text" id="corner" placeholder="Top left" maxlength="40">
     <input type="text" id="cornerRight" placeholder="Top right" maxlength="40" hidden>
     <div class="size" aria-label="Corner text size">
@@ -55,17 +67,27 @@
       <button type="button" id="bigger" aria-label="Bigger">+</button>
     </div>
   </div>
-  <textarea id="text" rows="2" placeholder="Label text" autofocus></textarea>
-  <div class="label"><img id="preview" alt="Label preview"></div>
+  <div class="stack" id="single">
+    <textarea id="text" rows="2" placeholder="Label text" autofocus></textarea>
+    <div class="label"><img id="preview" alt="Label preview"></div>
+  </div>
+  <div class="stack" id="bulkBox" hidden>
+    <textarea id="bulk" rows="8" spellcheck="false"
+              placeholder="Soup|Freezer|28-11&#10;Chicken||28-11&#10;Rice"></textarea>
+    <div class="hint">One label per line: <code>main text | top left | top right</code>.
+      The corner parts are optional. Use <code>\|</code> for a | inside a text.</div>
+    <div id="bulkList"></div>
+  </div>
   <label class="font">Font <select id="font"></select></label>
   <button id="print">Print</button>
   <div id="msg"></div>
-  <div class="hint">Enter prints &middot; Shift+Enter starts a new line</div>
+  <div class="hint" id="keyHint">Enter prints &middot; Shift+Enter starts a new line</div>
 </main>
 <script>
   const $ = id => document.getElementById(id);
-  const text = $('text'), corner = $('corner'), cornerRight = $('cornerRight'), img = $('preview'), btn = $('print'), msg = $('msg');
-  const MIN = 8, MAX = 60, STEP = 2;
+  const text = $('text'), corner = $('corner'), cornerRight = $('cornerRight'), img = $('preview');
+  const bulk = $('bulk'), list = $('bulkList'), btn = $('print'), msg = $('msg');
+  const MIN = 8, MAX = 60, STEP = 2, MAX_BULK = 50;
   const store = {
     get(k, d) { try { const v = localStorage.getItem('fichero.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('fichero.' + k, JSON.stringify(v)); } catch {} },
@@ -73,34 +95,156 @@
   const state = { layout: store.get('layout', 'simple'), size: store.get('cornerSize', 20), font: store.get('font', '') };
   corner.value = store.get('corner', '');
   cornerRight.value = store.get('cornerRight', '');
-  let timer;
+  bulk.value = store.get('bulk', '');
+  let timer, busy = false, stopRequested = false;
+  const isBulk = () => state.layout === 'bulk';
 
+  // Font and corner size are shared by every label.
+  function common(p) {
+    if (state.font) p.font = state.font;
+    if (p.corner || p.corner_right) p.corner_size = state.size;
+    return p;
+  }
   function params() {
     const p = { text: text.value };
-    if (state.font) p.font = state.font;
-    if (state.layout !== 'simple') { p.corner = corner.value; p.corner_size = state.size; }
+    if (state.layout !== 'simple') p.corner = corner.value;
     if (state.layout === 'corners') p.corner_right = cornerRight.value;
-    return p;
+    return common(p);
+  }
+  // "main | left | right" per line; "\|" is a literal pipe. Empty lines are skipped.
+  function parseBulk() {
+    const out = [];
+    for (const line of bulk.value.split('\n')) {
+      const [t = '', l = '', r = ''] = line.split(/(?<!\\)\|/).map(s => s.replace(/\\\|/g, '|').trim());
+      if (t || l || r) out.push({ text: t, corner: l, corner_right: r });
+    }
+    return out;
+  }
+
+  function makeItem() {
+    const item = document.createElement('div');
+    item.className = 'item';
+    item.innerHTML = '<div class="label"><img alt="Label preview"></div>' +
+      '<div class="itemrow"><span class="num"></span><span class="st"></span>' +
+      '<button type="button" class="small">Print</button></div>';
+    item.querySelector('button').addEventListener('click', () => printOne(item));
+    return item;
+  }
+  // After a partial run (printer dropped out, Stop, single prints) only the
+  // labels not printed yet are left; once all are printed it starts over.
+  function remaining() {
+    const items = [...list.children], todo = items.filter(i => !i.printed);
+    return todo.length && todo.length < items.length ? todo : items;
+  }
+  function bulkButton() {
+    const n = list.children.length, todo = remaining().length;
+    btn.textContent = !n ? 'Print all' : todo < n ? `Print remaining (${todo})` : `Print all (${n})`;
+  }
+  function mark(item, t, cls = '') { const s = item.querySelector('.st'); s.textContent = t; s.className = 'st ' + cls; }
+  function renderBulk() {
+    const labels = parseBulk(), shown = labels.slice(0, MAX_BULK);
+    while (list.children.length > shown.length) list.lastChild.remove();
+    shown.forEach((lab, i) => {
+      const item = list.children[i] || list.appendChild(makeItem());
+      item.querySelector('.num').textContent = i + 1;
+      item.job = lab;
+      const src = 'api/preview?' + new URLSearchParams(common({ ...lab }));
+      const im = item.querySelector('img');
+      if (im.getAttribute('src') !== src) { im.src = src; item.printed = false; mark(item, ''); }
+    });
+    if (!busy) bulkButton();
+    if (!busy) say(labels.length > MAX_BULK ? `Only the first ${MAX_BULK} lines are used` : '');
   }
   function refresh(now) {
     clearTimeout(timer);
-    timer = setTimeout(() => { img.src = 'api/preview?' + new URLSearchParams(params()); }, now ? 0 : 200);
+    timer = setTimeout(() => {
+      if (isBulk()) renderBulk();
+      else img.src = 'api/preview?' + new URLSearchParams(params());
+    }, now ? 0 : isBulk() ? 400 : 200);
   }
   function applyState() {
-    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === state.layout));
-    $('cornerRow').hidden = state.layout === 'simple';
-    $('cornerRow').classList.toggle('two', state.layout === 'corners');
-    cornerRight.hidden = state.layout !== 'corners';
+    const L = state.layout;
+    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === L));
+    $('cornerRow').hidden = L === 'simple';
+    $('cornerRow').classList.toggle('two', L === 'corners');
+    $('sizeLabel').hidden = L !== 'bulk';
+    corner.hidden = L === 'bulk';
+    cornerRight.hidden = L !== 'corners';
+    $('single').hidden = L === 'bulk';
+    $('bulkBox').hidden = L !== 'bulk';
+    $('keyHint').hidden = L === 'bulk';
+    if (L !== 'bulk') btn.textContent = 'Print';
     $('sizeOut').textContent = state.size;
     $('smaller').disabled = state.size <= MIN;
     $('bigger').disabled = state.size >= MAX;
-    store.set('layout', state.layout); store.set('cornerSize', state.size); store.set('font', state.font);
+    store.set('layout', L); store.set('cornerSize', state.size); store.set('font', state.font);
   }
   function say(t, cls = '') { msg.textContent = t; msg.className = cls; }
+  function setBusy(b) {
+    busy = b;
+    bulk.readOnly = b;
+    document.querySelectorAll('.seg button, .item button').forEach(x => x.disabled = b);
+  }
+
+  async function postPrint(p) {
+    try {
+      const r = await fetch('api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                           body: JSON.stringify(p) });
+      const j = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
+      return j.ok ? null : (j.error || 'Print failed');
+    } catch (e) {
+      return 'Could not reach the printer service';
+    }
+  }
+
+  async function printSingle() {
+    if (busy) return;
+    const p = params();
+    if (![p.text, p.corner, p.corner_right].some(v => (v || '').trim())) { say('Type some text first', 'err'); return; }
+    setBusy(true); btn.disabled = true; say('Printing…');
+    const err = await postPrint(p);
+    err ? say(err, 'err') : say('Printed', 'ok');
+    setBusy(false); btn.disabled = false; text.focus();
+  }
+
+  async function printOne(item) {
+    if (busy) return;
+    setBusy(true); btn.disabled = true; mark(item, 'Printing…'); say('');
+    const err = await postPrint(common({ ...item.job }));
+    err ? mark(item, err, 'err') : mark(item, 'Printed', 'ok');
+    if (!err) item.printed = true;
+    setBusy(false); btn.disabled = false; bulkButton();
+  }
+
+  async function printAll() {
+    if (busy) { stopRequested = true; btn.textContent = 'Stopping…'; return; }
+    const items = remaining();
+    if (!items.length) { say('Type some lines first', 'err'); return; }
+    if (items.length === list.children.length) items.forEach(i => { i.printed = false; mark(i, ''); });
+    const jobs = items.map(item => ({ item, job: item.job, n: [...list.children].indexOf(item) + 1 }));
+    setBusy(true); stopRequested = false; btn.textContent = 'Stop';
+    let done = 0, err = null;
+    for (const [i, { item, job, n }] of jobs.entries()) {
+      if (stopRequested) break;
+      say(`Printing ${i + 1} of ${jobs.length}…`);
+      mark(item, 'Printing…');
+      err = await postPrint(common({ ...job }));
+      if (err) {
+        mark(item, err, 'err');
+        say(`Label ${n} failed: ${err}. ${done} of ${jobs.length} printed.`, 'err');
+        break;
+      }
+      mark(item, 'Printed', 'ok'); item.printed = true; done++;
+    }
+    if (!err) say(done < jobs.length ? `Stopped: ${done} of ${jobs.length} printed` : `Printed ${done} labels`, 'ok');
+    setBusy(false); bulkButton();
+  }
 
   document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
-    state.layout = b.dataset.layout; applyState(); refresh(true);
-    (state.layout !== 'simple' && !corner.value ? corner : state.layout === 'corners' && !cornerRight.value ? cornerRight : text).focus();
+    state.layout = b.dataset.layout; say(''); applyState(); refresh(true);
+    if (isBulk()) bulk.focus();
+    else (state.layout !== 'simple' && !corner.value ? corner
+          : state.layout === 'corners' && !cornerRight.value ? cornerRight : text).focus();
   }));
   $('smaller').addEventListener('click', () => { state.size = Math.max(MIN, state.size - STEP); applyState(); refresh(true); });
   $('bigger').addEventListener('click', () => { state.size = Math.min(MAX, state.size + STEP); applyState(); refresh(true); });
@@ -113,28 +257,12 @@
   }).catch(() => {});
   corner.addEventListener('input', () => { store.set('corner', corner.value); refresh(); });
   cornerRight.addEventListener('input', () => { store.set('cornerRight', cornerRight.value); refresh(); });
+  bulk.addEventListener('input', () => { store.set('bulk', bulk.value); refresh(); });
   text.addEventListener('input', () => refresh());
   for (const el of [text, corner, cornerRight]) el.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doPrint(); }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); printSingle(); }
   });
-  btn.addEventListener('click', doPrint);
-
-  async function doPrint() {
-    if (btn.disabled) return;
-    const p = params();
-    if (![p.text, p.corner, p.corner_right].some(v => (v || '').trim())) { say('Type some text first', 'err'); return; }
-    btn.disabled = true; say('Printing…');
-    try {
-      const r = await fetch('api/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                           body: JSON.stringify(p) });
-      const j = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
-      j.ok ? say('Printed', 'ok') : say(j.error || 'Print failed', 'err');
-    } catch (e) {
-      say('Could not reach the printer service', 'err');
-    } finally {
-      btn.disabled = false; text.focus();
-    }
-  }
+  btn.addEventListener('click', () => isBulk() ? printAll() : printSingle());
 
   applyState(); refresh(true);
 </script>
